@@ -7,111 +7,555 @@ struct Body {
     float restitution;
 };
 
-fn float distance(float ax, float ay, float bx, float by) {
-    let float dx = bx - ax;
-    let float dy = by - ay;
-    return sqrt(dx * dx + dy * dy);
+fn void draw_button(int x, int width, string label, int tool_id, int selected_tool) {
+    let int color = sx_rgb(45, 55, 75);
+    if (tool_id == selected_tool) {
+        color = sx_rgb(70, 110, 180);
+    }
+    sx_draw_rect(x, 8, width, 40, color);
+    sx_draw_text(x + 10, 20, label, sx_rgb(240, 240, 240));
 }
 
-fn void print_body(Body body) {
-    sx_print("  x=");
-    sx_print_float(body.x);
-    sx_print(" y=");
-    sx_print_float(body.y);
-    sx_print(" vx=");
-    sx_print_float(body.vx);
-    sx_print(" vy=");
-    sx_print_float(body.vy);
-    sx_print("\n");
+fn void draw_toolbar(int selected_tool, float wind_speed, float wind_direction) {
+    sx_draw_rect(0, 0, 960, 64, sx_rgb(28, 34, 48));
+    draw_button(10, 80, "Eau", 1, selected_tool);
+    draw_button(100, 80, "Cube", 2, selected_tool);
+    draw_button(190, 110, "Ressort", 3, selected_tool);
+    draw_button(310, 80, "Vent", 4, selected_tool);
+    draw_button(400, 90, "Terre", 5, selected_tool);
+    draw_button(500, 90, "Sable", 6, selected_tool);
+    sx_draw_text(620, 10, "Outil", sx_rgb(180, 190, 210));
+    sx_draw_int(680, 10, selected_tool, sx_rgb(240, 240, 240));
+    sx_draw_text(760, 10, "Vent", sx_rgb(180, 190, 210));
+    sx_draw_float(620, 34, wind_speed, sx_rgb(240, 240, 240));
+    sx_draw_text(680, 34, "m/s", sx_rgb(180, 190, 210));
+    sx_draw_float(740, 34, wind_direction, sx_rgb(240, 240, 240));
+    sx_draw_text(800, 34, "deg", sx_rgb(180, 190, 210));
+}
+
+fn void draw_instructions(int selected_tool) {
+    if (selected_tool == 0) {
+        sx_draw_text(20, 615, "Sandcastle 2D : construis avec le sable et l'eau", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 1) {
+        sx_draw_text(20, 615, "Eau : clic pour ajouter de l'eau", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 2) {
+        sx_draw_text(20, 615, "Cube : clic pour poser un cube", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 3) {
+        sx_draw_text(20, 615, "Ressort : clic pour poser un rebond", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 4) {
+        sx_draw_text(20, 615, "Vent : clic-glisser pour vitesse et direction", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 5) {
+        sx_draw_text(20, 615, "Terre : clic pour poser un bloc", sx_rgb(180, 190, 210));
+    }
+    if (selected_tool == 6) {
+        sx_draw_text(20, 615, "Sable : clic pour modeler le terrain et poser un bloc", sx_rgb(180, 190, 210));
+    }
+}
+
+fn void draw_spring(float x, float y, float compression) {
+    let float height = 34.0 - compression * 20.0;
+    let float offset = 8.0;
+    let int segment = 0;
+    while (segment < 6) {
+        let float y1 = y + height * segment / 6.0;
+        let float y2 = y + height * (segment + 1) / 6.0;
+        sx_draw_line(x - offset, y1, x + offset, y2, sx_rgb(180, 190, 210));
+        offset = -offset;
+        segment = segment + 1;
+    }
+    sx_draw_rect(x - 14, y + height, 28, 4, sx_rgb(180, 190, 210));
 }
 
 fn int main() {
-    let float gravity = 9.81;
-    let float dt = 0.016;
-    let float floor_y = 0.0;
-    let int steps = 240;
-    let Body bodies[2];
+    let int selected_tool = 0;
+    let float wind_vx = 0.0;
+    let float wind_vy = 0.0;
+    let float wind_speed = 0.0;
+    let float wind_direction = 0.0;
+    let bool wind_dragging = false;
+    let int wind_start_x = 0;
+    let int wind_start_y = 0;
+    let int wind_end_x = 0;
+    let int wind_end_y = 0;
+    let bool window_ready = true;
 
-    bodies[0].x = -0.6;
-    bodies[0].y = 4.0;
-    bodies[0].vx = 0.8;
-    bodies[0].vy = 0.0;
-    bodies[0].radius = 0.5;
-    bodies[0].restitution = 0.65;
+    let float gravity = 0.35;
+    let float water_surface_y = 500.0;
+    let float water_bottom_y = 600.0;
+    let float water[120];
+    let float water_velocity[120];
+    let float sand_height[120];
+    let Body drops[3];
 
-    bodies[1].x = 0.6;
-    bodies[1].y = 5.5;
-    bodies[1].vx = -0.8;
-    bodies[1].vy = 0.0;
-    bodies[1].radius = 0.5;
-    bodies[1].restitution = 0.75;
+    let float cube_x[16];
+    let float cube_y[16];
+    let float cube_vx[16];
+    let float cube_vy[16];
+    let int cube_count = 0;
 
-    sx_print("Etat initial:\n");
-    print_body(bodies[0]);
-    print_body(bodies[1]);
+    let float block_x[32];
+    let float block_y[32];
+    let int block_material[32];
+    let int block_count = 0;
 
-    for (let int step = 0; step < steps; step = step + 1) {
-        let int i = 0;
-        while (i < 2) {
-            bodies[i].vy = bodies[i].vy - gravity * dt;
-            bodies[i].x = bodies[i].x + bodies[i].vx * dt;
-            bodies[i].y = bodies[i].y + bodies[i].vy * dt;
-            i = i + 1;
-        }
+    let float spring_x[8];
+    let float spring_y[8];
+    let float spring_compression[8];
+    let int spring_count = 0;
 
-        let int a = 0;
-        while (a < 2) {
-            let int b = a + 1;
-            while (b < 2) {
-                let float dx = bodies[b].x - bodies[a].x;
-                let float dy = bodies[b].y - bodies[a].y;
-                let float dist = distance(bodies[a].x, bodies[a].y, bodies[b].x, bodies[b].y);
-                let float min_dist = bodies[a].radius + bodies[b].radius;
-                if ((dist < min_dist) && (dist > 0.0001)) {
-                    let float nx = dx / dist;
-                    let float ny = dy / dist;
-                    let float overlap = min_dist - dist;
-                    bodies[a].x = bodies[a].x - nx * overlap * 0.5;
-                    bodies[a].y = bodies[a].y - ny * overlap * 0.5;
-                    bodies[b].x = bodies[b].x + nx * overlap * 0.5;
-                    bodies[b].y = bodies[b].y + ny * overlap * 0.5;
+    let int initial_index = 0;
+    while (initial_index < 120) {
+        water[initial_index] = 40.0;
+        water_velocity[initial_index] = 0.0;
+        sand_height[initial_index] = 50.0;
+        initial_index = initial_index + 1;
+    }
+    water[0] = 40.0;
+    water[119] = 40.0;
+    sand_height[0] = 50.0;
+    sand_height[119] = 50.0;
 
-                    let float rvx = bodies[b].vx - bodies[a].vx;
-                    let float rvy = bodies[b].vy - bodies[a].vy;
-                    let float normal_velocity = rvx * nx + rvy * ny;
-                    if (normal_velocity < 0.0) {
-                        let float restitution = bodies[a].restitution;
-                        if (bodies[b].restitution < restitution) {
-                            restitution = bodies[b].restitution;
+    drops[0].x = 180.0;
+    drops[0].y = 100.0;
+    drops[0].vx = 0.0;
+    drops[0].vy = 0.0;
+    drops[0].radius = 12.0;
+    drops[0].restitution = 0.25;
+
+    drops[1].x = 480.0;
+    drops[1].y = 80.0;
+    drops[1].vx = 0.2;
+    drops[1].vy = 0.0;
+    drops[1].radius = 12.0;
+    drops[1].restitution = 0.25;
+
+    drops[2].x = 760.0;
+    drops[2].y = 120.0;
+    drops[2].vx = -0.2;
+    drops[2].vy = 0.0;
+    drops[2].radius = 12.0;
+    drops[2].restitution = 0.25;
+
+    block_count = 4;
+    block_x[0] = 480.0;
+    block_y[0] = 534.0;
+    block_material[0] = 6;
+    block_x[1] = 440.0;
+    block_y[1] = 502.0;
+    block_material[1] = 6;
+    block_x[2] = 520.0;
+    block_y[2] = 502.0;
+    block_material[2] = 6;
+    block_x[3] = 480.0;
+    block_y[3] = 470.0;
+    block_material[3] = 6;
+
+    window_ready = sx_window_create(960, 640, "Silex Sandcastle 2D");
+    if (!window_ready) {
+        sx_print("Unable to create the Silex window.\n");
+        return 1;
+    }
+    sx_print("Silex Sandcastle 2D started.\n");
+
+    while (!sx_window_should_close()) {
+        if (sx_mouse_clicked()) {
+            let int mouse_x = sx_mouse_x();
+            let int mouse_y = sx_mouse_y();
+            if (mouse_y < 64) {
+                wind_dragging = false;
+                if ((mouse_x >= 10) && (mouse_x < 90)) {
+                    selected_tool = 1;
+                }
+                if ((mouse_x >= 100) && (mouse_x < 180)) {
+                    selected_tool = 2;
+                }
+                if ((mouse_x >= 190) && (mouse_x < 300)) {
+                    selected_tool = 3;
+                }
+                if ((mouse_x >= 310) && (mouse_x < 390)) {
+                    selected_tool = 4;
+                }
+                if ((mouse_x >= 400) && (mouse_x < 490)) {
+                    selected_tool = 5;
+                }
+                if ((mouse_x >= 500) && (mouse_x < 590)) {
+                    selected_tool = 6;
+                }
+            } else {
+                if (selected_tool == 1) {
+                    let int water_column = mouse_x / 8;
+                    if ((water_column >= 0) && (water_column < 120)) {
+                        water_velocity[water_column] = water_velocity[water_column] + 6.0;
+                        if (water_column > 0) {
+                            water_velocity[water_column - 1] = water_velocity[water_column - 1] + 3.0;
                         }
-                        let float impulse = -(1.0 + restitution) * normal_velocity / 2.0;
-                        bodies[a].vx = bodies[a].vx - impulse * nx;
-                        bodies[a].vy = bodies[a].vy - impulse * ny;
-                        bodies[b].vx = bodies[b].vx + impulse * nx;
-                        bodies[b].vy = bodies[b].vy + impulse * ny;
+                        if (water_column < 119) {
+                            water_velocity[water_column + 1] = water_velocity[water_column + 1] + 3.0;
+                        }
                     }
                 }
-                b = b + 1;
-            }
-            a = a + 1;
-        }
-
-        let int floor_index = 0;
-        while (floor_index < 2) {
-            if (bodies[floor_index].y - bodies[floor_index].radius < floor_y) {
-                bodies[floor_index].y = floor_y + bodies[floor_index].radius;
-                bodies[floor_index].vy = -bodies[floor_index].vy * bodies[floor_index].restitution;
-                bodies[floor_index].vx = bodies[floor_index].vx * 0.99;
-                if (fabs(bodies[floor_index].vy) < 0.05) {
-                    bodies[floor_index].vy = 0.0;
+                if (selected_tool == 2) {
+                    if (cube_count < 16) {
+                        cube_x[cube_count] = mouse_x;
+                        cube_y[cube_count] = mouse_y;
+                        cube_vx[cube_count] = 0.0;
+                        cube_vy[cube_count] = 0.0;
+                        cube_count = cube_count + 1;
+                    }
+                }
+                if (selected_tool == 3) {
+                    if (spring_count < 8) {
+                        spring_x[spring_count] = mouse_x;
+                        spring_y[spring_count] = mouse_y;
+                        spring_compression[spring_count] = 0.0;
+                        spring_count = spring_count + 1;
+                    }
+                }
+                if (selected_tool == 4) {
+                    wind_start_x = mouse_x;
+                    wind_start_y = mouse_y;
+                    wind_end_x = mouse_x;
+                    wind_end_y = mouse_y;
+                    wind_dragging = true;
+                }
+                if (selected_tool == 5) {
+                    if (block_count < 32) {
+                        block_x[block_count] = mouse_x;
+                        block_y[block_count] = mouse_y;
+                        block_material[block_count] = 5;
+                        block_count = block_count + 1;
+                    }
+                }
+                if (selected_tool == 6) {
+                    let int sand_column = mouse_x / 8;
+                    if ((sand_column >= 0) && (sand_column < 120)) {
+                        sand_height[sand_column] = sand_height[sand_column] + 4.0;
+                        if (sand_column > 0) {
+                            sand_height[sand_column - 1] = sand_height[sand_column - 1] + 2.0;
+                        }
+                        if (sand_column < 119) {
+                            sand_height[sand_column + 1] = sand_height[sand_column + 1] + 2.0;
+                        }
+                    }
+                    if (block_count < 32) {
+                        block_x[block_count] = mouse_x;
+                        block_y[block_count] = mouse_y;
+                        block_material[block_count] = 6;
+                        block_count = block_count + 1;
+                    }
                 }
             }
-            floor_index = floor_index + 1;
         }
+
+        if (wind_dragging) {
+            if (sx_mouse_down()) {
+                wind_end_x = sx_mouse_x();
+                wind_end_y = sx_mouse_y();
+            }
+            if (sx_mouse_released()) {
+                wind_end_x = sx_mouse_x();
+                wind_end_y = sx_mouse_y();
+                let float wind_dx = wind_end_x - wind_start_x;
+                let float wind_dy = wind_end_y - wind_start_y;
+                wind_vx = wind_dx * 0.02;
+                wind_vy = wind_dy * 0.02;
+                wind_speed = sqrt(wind_vx * wind_vx + wind_vy * wind_vy);
+                wind_direction = atan2(-wind_vy, wind_vx) * 57.2958;
+                wind_dragging = false;
+            }
+        }
+
+        let int wave_index = 1;
+        while (wave_index < 119) {
+            let float left_height = water[wave_index - 1];
+            let float right_height = water[wave_index + 1];
+            let float center_height = water[wave_index];
+            let float acceleration = (left_height + right_height - 2.0 * center_height) * 0.18;
+            water_velocity[wave_index] = (water_velocity[wave_index] + acceleration + wind_vx * 0.002) * 0.985;
+            wave_index = wave_index + 1;
+        }
+
+        let int height_index = 1;
+        while (height_index < 119) {
+            water[height_index] = water[height_index] + water_velocity[height_index];
+            if (water[height_index] < 20.0) {
+                water[height_index] = 20.0;
+                water_velocity[height_index] = 0.0;
+            }
+            if (water[height_index] > 140.0) {
+                water[height_index] = 140.0;
+                water_velocity[height_index] = 0.0;
+            }
+            height_index = height_index + 1;
+        }
+        water[0] = 40.0;
+        water[119] = 40.0;
+
+        let int sand_index = 0;
+        while (sand_index < 119) {
+            let float sand_difference = sand_height[sand_index] - sand_height[sand_index + 1];
+            if (sand_difference > 12.0) {
+                let float sand_move = (sand_difference - 12.0) * 0.05;
+                sand_height[sand_index] = sand_height[sand_index] - sand_move;
+                sand_height[sand_index + 1] = sand_height[sand_index + 1] + sand_move;
+            } else {
+                let float sand_reverse = sand_height[sand_index + 1] - sand_height[sand_index];
+                if (sand_reverse > 12.0) {
+                    let float sand_reverse_move = (sand_reverse - 12.0) * 0.05;
+                    sand_height[sand_index + 1] = sand_height[sand_index + 1] - sand_reverse_move;
+                    sand_height[sand_index] = sand_height[sand_index] + sand_reverse_move;
+                }
+            }
+            sand_index = sand_index + 1;
+        }
+
+        let int erosion_index = 1;
+        while (erosion_index < 119) {
+            let float water_excess = water[erosion_index] - 40.0;
+            if ((water_excess > 0.0) && (sand_height[erosion_index] > 0.0)) {
+                let float erosion = water_excess * 0.001;
+                if (erosion > sand_height[erosion_index]) {
+                    erosion = sand_height[erosion_index];
+                }
+                sand_height[erosion_index] = sand_height[erosion_index] - erosion;
+                water_velocity[erosion_index] = water_velocity[erosion_index] - erosion * 0.2;
+            }
+            if (sand_height[erosion_index] < 0.0) {
+                sand_height[erosion_index] = 0.0;
+            }
+            if (sand_height[erosion_index] > 160.0) {
+                sand_height[erosion_index] = 160.0;
+            }
+            erosion_index = erosion_index + 1;
+        }
+        sand_height[0] = 50.0;
+        sand_height[119] = 50.0;
+
+        let int drop_index = 0;
+        while (drop_index < 3) {
+            let float drop_old_y = drops[drop_index].y;
+            drops[drop_index].vx = drops[drop_index].vx + wind_vx * 0.02;
+            drops[drop_index].vy = drops[drop_index].vy + wind_vy * 0.02 + gravity;
+            drops[drop_index].x = drops[drop_index].x + drops[drop_index].vx;
+            drops[drop_index].y = drops[drop_index].y + drops[drop_index].vy;
+
+            if (drops[drop_index].x < drops[drop_index].radius) {
+                drops[drop_index].x = drops[drop_index].radius;
+                drops[drop_index].vx = -drops[drop_index].vx * 0.8;
+            }
+            if (drops[drop_index].x > 960.0 - drops[drop_index].radius) {
+                drops[drop_index].x = 960.0 - drops[drop_index].radius;
+                drops[drop_index].vx = -drops[drop_index].vx * 0.8;
+            }
+
+            let int drop_block_index = 0;
+            while (drop_block_index < block_count) {
+                let float drop_block_left = block_x[drop_block_index] - 32.0;
+                let float drop_block_right = block_x[drop_block_index] + 32.0;
+                let float drop_block_top = block_y[drop_block_index] - 16.0;
+                if ((drops[drop_index].x + drops[drop_index].radius >= drop_block_left) && (drops[drop_index].x - drops[drop_index].radius <= drop_block_right) && (drop_old_y + drops[drop_index].radius <= drop_block_top) && (drops[drop_index].y + drops[drop_index].radius >= drop_block_top) && (drops[drop_index].vy > 0.0)) {
+                    drops[drop_index].y = drop_block_top - drops[drop_index].radius;
+                    if (block_material[drop_block_index] == 5) {
+                        drops[drop_index].vy = -drops[drop_index].vy * 0.15;
+                        drops[drop_index].vx = drops[drop_index].vx * 0.95;
+                    } else {
+                        drops[drop_index].vy = -drops[drop_index].vy * 0.05;
+                        drops[drop_index].vx = drops[drop_index].vx * 0.85;
+                    }
+                }
+                drop_block_index = drop_block_index + 1;
+            }
+
+            let int drop_spring_index = 0;
+            while (drop_spring_index < spring_count) {
+                let float drop_spring_dx = drops[drop_index].x - spring_x[drop_spring_index];
+                let float drop_spring_dy = drops[drop_index].y - spring_y[drop_spring_index];
+                if ((drop_spring_dx * drop_spring_dx + drop_spring_dy * drop_spring_dy < 900.0) && (drops[drop_index].vy > 0.0)) {
+                    drops[drop_index].vy = -6.0 - fabs(drops[drop_index].vy) * 1.1;
+                    spring_compression[drop_spring_index] = 1.0;
+                }
+                drop_spring_index = drop_spring_index + 1;
+            }
+
+            let int drop_column = drops[drop_index].x / 8.0;
+            if (drop_column < 0) {
+                drop_column = 0;
+            }
+            if (drop_column > 119) {
+                drop_column = 119;
+            }
+            let float drop_sand_surface_y = 600.0 - sand_height[drop_column];
+            if ((drops[drop_index].y + drops[drop_index].radius >= drop_sand_surface_y) && (drops[drop_index].vy > 0.0)) {
+                drops[drop_index].y = drop_sand_surface_y - drops[drop_index].radius;
+                drops[drop_index].vy = -drops[drop_index].vy * 0.05;
+                drops[drop_index].vx = drops[drop_index].vx * 0.85;
+            }
+            let float drop_surface_y = water_surface_y - water[drop_column];
+            if ((drops[drop_index].y + drops[drop_index].radius >= drop_surface_y) && (drops[drop_index].vy > 0.0)) {
+                water_velocity[drop_column] = water_velocity[drop_column] + drops[drop_index].vy * 0.08;
+                if (drop_column > 0) {
+                    water_velocity[drop_column - 1] = water_velocity[drop_column - 1] + drops[drop_index].vy * 0.03;
+                }
+                if (drop_column < 119) {
+                    water_velocity[drop_column + 1] = water_velocity[drop_column + 1] + drops[drop_index].vy * 0.03;
+                }
+                drops[drop_index].x = 120.0 + drop_index * 300.0;
+                drops[drop_index].y = 90.0 + drop_index * 30.0;
+                drops[drop_index].vx = 0.0;
+                drops[drop_index].vy = 0.0;
+            }
+            drop_index = drop_index + 1;
+        }
+
+        let int cube_index = 0;
+        while (cube_index < cube_count) {
+            let float cube_old_y = cube_y[cube_index];
+            cube_vx[cube_index] = cube_vx[cube_index] + wind_vx * 0.015;
+            cube_vy[cube_index] = cube_vy[cube_index] + wind_vy * 0.015 + gravity * 0.8;
+            cube_x[cube_index] = cube_x[cube_index] + cube_vx[cube_index];
+            cube_y[cube_index] = cube_y[cube_index] + cube_vy[cube_index];
+
+            if (cube_x[cube_index] < 12.0) {
+                cube_x[cube_index] = 12.0;
+                cube_vx[cube_index] = -cube_vx[cube_index] * 0.8;
+            }
+            if (cube_x[cube_index] > 948.0) {
+                cube_x[cube_index] = 948.0;
+                cube_vx[cube_index] = -cube_vx[cube_index] * 0.8;
+            }
+
+            let int cube_block_index = 0;
+            while (cube_block_index < block_count) {
+                let float cube_block_left = block_x[cube_block_index] - 32.0;
+                let float cube_block_right = block_x[cube_block_index] + 32.0;
+                let float cube_block_top = block_y[cube_block_index] - 16.0;
+                if ((cube_x[cube_index] + 12.0 >= cube_block_left) && (cube_x[cube_index] - 12.0 <= cube_block_right) && (cube_old_y + 12.0 <= cube_block_top) && (cube_y[cube_index] + 12.0 >= cube_block_top) && (cube_vy[cube_index] > 0.0)) {
+                    cube_y[cube_index] = cube_block_top - 12.0;
+                    if (block_material[cube_block_index] == 5) {
+                        cube_vy[cube_index] = -cube_vy[cube_index] * 0.1;
+                        cube_vx[cube_index] = cube_vx[cube_index] * 0.95;
+                    } else {
+                        cube_vy[cube_index] = -cube_vy[cube_index] * 0.02;
+                        cube_vx[cube_index] = cube_vx[cube_index] * 0.85;
+                    }
+                }
+                cube_block_index = cube_block_index + 1;
+            }
+
+            let int cube_spring_index = 0;
+            while (cube_spring_index < spring_count) {
+                let float cube_spring_dx = cube_x[cube_index] - spring_x[cube_spring_index];
+                let float cube_spring_dy = cube_y[cube_index] - spring_y[cube_spring_index];
+                if ((cube_spring_dx * cube_spring_dx + cube_spring_dy * cube_spring_dy < 900.0) && (cube_vy[cube_index] > 0.0)) {
+                    cube_vy[cube_index] = -6.0 - fabs(cube_vy[cube_index]) * 1.1;
+                    spring_compression[cube_spring_index] = 1.0;
+                }
+                cube_spring_index = cube_spring_index + 1;
+            }
+
+            let int cube_column = cube_x[cube_index] / 8.0;
+            if (cube_column < 0) {
+                cube_column = 0;
+            }
+            if (cube_column > 119) {
+                cube_column = 119;
+            }
+            let float cube_surface_y = water_surface_y - water[cube_column];
+            if (cube_y[cube_index] + 12.0 > cube_surface_y) {
+                cube_vy[cube_index] = cube_vy[cube_index] - 0.12;
+                cube_vx[cube_index] = cube_vx[cube_index] * 0.98;
+                cube_vy[cube_index] = cube_vy[cube_index] * 0.98;
+                water_velocity[cube_column] = water_velocity[cube_column] + 0.02;
+            }
+            let float cube_sand_surface_y = 600.0 - sand_height[cube_column];
+            if ((cube_y[cube_index] + 12.0 >= cube_sand_surface_y) && (cube_vy[cube_index] > 0.0)) {
+                cube_y[cube_index] = cube_sand_surface_y - 12.0;
+                cube_vy[cube_index] = -cube_vy[cube_index] * 0.02;
+                cube_vx[cube_index] = cube_vx[cube_index] * 0.85;
+            }
+            if (cube_y[cube_index] + 12.0 > 600.0) {
+                cube_y[cube_index] = 588.0;
+                cube_vy[cube_index] = -cube_vy[cube_index] * 0.2;
+                cube_vx[cube_index] = cube_vx[cube_index] * 0.95;
+            }
+            cube_index = cube_index + 1;
+        }
+
+        let int spring_decay_index = 0;
+        while (spring_decay_index < spring_count) {
+            spring_compression[spring_decay_index] = spring_compression[spring_decay_index] * 0.90;
+            spring_decay_index = spring_decay_index + 1;
+        }
+
+        sx_window_begin_frame();
+        sx_draw_rect(0, 600, 960, 40, sx_rgb(35, 40, 55));
+
+        let int render_index = 0;
+        while (render_index < 120) {
+            let float surface_y = water_surface_y - water[render_index];
+            sx_draw_rect(render_index * 8, surface_y, 8, water_bottom_y - surface_y, sx_rgb(30, 120, 220));
+            if (render_index < 119) {
+                let float next_surface_y = water_surface_y - water[render_index + 1];
+                sx_draw_line(render_index * 8, surface_y, (render_index + 1) * 8, next_surface_y, sx_rgb(80, 180, 255));
+            }
+            render_index = render_index + 1;
+        }
+
+        let int render_sand_index = 0;
+        while (render_sand_index < 120) {
+            let float sand_surface_y = 600.0 - sand_height[render_sand_index];
+            sx_draw_rect(render_sand_index * 8, sand_surface_y, 8, sand_height[render_sand_index], sx_rgb(210, 180, 110));
+            render_sand_index = render_sand_index + 1;
+        }
+
+        let int render_block_index = 0;
+        while (render_block_index < block_count) {
+            let int block_color = sx_rgb(120, 80, 45);
+            if (block_material[render_block_index] == 6) {
+                block_color = sx_rgb(210, 180, 110);
+            }
+            sx_draw_rect(block_x[render_block_index] - 32, block_y[render_block_index] - 16, 64, 32, block_color);
+            render_block_index = render_block_index + 1;
+        }
+
+        let int render_spring_index = 0;
+        while (render_spring_index < spring_count) {
+            draw_spring(spring_x[render_spring_index], spring_y[render_spring_index], spring_compression[render_spring_index]);
+            render_spring_index = render_spring_index + 1;
+        }
+
+        let int render_cube_index = 0;
+        while (render_cube_index < cube_count) {
+            sx_draw_rect(cube_x[render_cube_index] - 12, cube_y[render_cube_index] - 12, 24, 24, sx_rgb(230, 140, 60));
+            render_cube_index = render_cube_index + 1;
+        }
+
+        let int draw_index = 0;
+        while (draw_index < 3) {
+            sx_draw_circle(drops[draw_index].x, drops[draw_index].y, drops[draw_index].radius, sx_rgb(240, 170, 60));
+            draw_index = draw_index + 1;
+        }
+
+        if (wind_dragging) {
+            sx_draw_line(wind_start_x, wind_start_y, wind_end_x, wind_end_y, sx_rgb(255, 220, 80));
+        } else {
+            sx_draw_line(820, 100, 820 + wind_vx * 20, 100 + wind_vy * 20, sx_rgb(255, 220, 80));
+        }
+
+        draw_toolbar(selected_tool, wind_speed, wind_direction);
+        draw_instructions(selected_tool);
+        sx_window_end_frame();
+        sx_sleep(16);
     }
 
-    sx_print("Etat final:\n");
-    print_body(bodies[0]);
-    print_body(bodies[1]);
+    sx_print("Simulation terminated.\n");
+    sx_print("Water height at column 60: ");
+    sx_print_float(water[60]);
+    sx_print("\n");
     return 0;
 }

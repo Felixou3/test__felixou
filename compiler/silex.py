@@ -540,6 +540,8 @@ class CodeGenerator:
             "void sx_print_float(float value) { printf(\"%.3f\", (double)value); }",
             "void sx_print_bool(bool value) { printf(\"%s\", value ? \"true\" : \"false\"); }",
             "",
+            "/* SILEX_RUNTIME */",
+            "",
         ]
         for struct in structs:
             lines.append(f"typedef struct {struct.name} {{")
@@ -661,7 +663,9 @@ class CodeGenerator:
 def compile_source(source: str, filename: str = "<source>") -> str:
     tokens = Lexer(source, filename).tokenize()
     program = Parser(tokens, filename).parse_program()
-    return CodeGenerator(program).generate()
+    generated = CodeGenerator(program).generate()
+    runtime = Path(__file__).with_name("runtime.c").read_text(encoding="utf-8")
+    return generated.replace("/* SILEX_RUNTIME */", runtime, 1)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

@@ -1,0 +1,117 @@
+struct Body {
+    float x;
+    float y;
+    float vx;
+    float vy;
+    float radius;
+    float restitution;
+};
+
+fn float distance(float ax, float ay, float bx, float by) {
+    let float dx = bx - ax;
+    let float dy = by - ay;
+    return sqrt(dx * dx + dy * dy);
+}
+
+fn void print_body(Body body) {
+    sx_print("  x=");
+    sx_print_float(body.x);
+    sx_print(" y=");
+    sx_print_float(body.y);
+    sx_print(" vx=");
+    sx_print_float(body.vx);
+    sx_print(" vy=");
+    sx_print_float(body.vy);
+    sx_print("\n");
+}
+
+fn int main() {
+    let float gravity = 9.81;
+    let float dt = 0.016;
+    let float floor_y = 0.0;
+    let int steps = 240;
+    let Body bodies[2];
+
+    bodies[0].x = -0.6;
+    bodies[0].y = 4.0;
+    bodies[0].vx = 0.8;
+    bodies[0].vy = 0.0;
+    bodies[0].radius = 0.5;
+    bodies[0].restitution = 0.65;
+
+    bodies[1].x = 0.6;
+    bodies[1].y = 5.5;
+    bodies[1].vx = -0.8;
+    bodies[1].vy = 0.0;
+    bodies[1].radius = 0.5;
+    bodies[1].restitution = 0.75;
+
+    sx_print("Etat initial:\n");
+    print_body(bodies[0]);
+    print_body(bodies[1]);
+
+    for (let int step = 0; step < steps; step = step + 1) {
+        let int i = 0;
+        while (i < 2) {
+            bodies[i].vy = bodies[i].vy - gravity * dt;
+            bodies[i].x = bodies[i].x + bodies[i].vx * dt;
+            bodies[i].y = bodies[i].y + bodies[i].vy * dt;
+            i = i + 1;
+        }
+
+        let int a = 0;
+        while (a < 2) {
+            let int b = a + 1;
+            while (b < 2) {
+                let float dx = bodies[b].x - bodies[a].x;
+                let float dy = bodies[b].y - bodies[a].y;
+                let float dist = distance(bodies[a].x, bodies[a].y, bodies[b].x, bodies[b].y);
+                let float min_dist = bodies[a].radius + bodies[b].radius;
+                if ((dist < min_dist) && (dist > 0.0001)) {
+                    let float nx = dx / dist;
+                    let float ny = dy / dist;
+                    let float overlap = min_dist - dist;
+                    bodies[a].x = bodies[a].x - nx * overlap * 0.5;
+                    bodies[a].y = bodies[a].y - ny * overlap * 0.5;
+                    bodies[b].x = bodies[b].x + nx * overlap * 0.5;
+                    bodies[b].y = bodies[b].y + ny * overlap * 0.5;
+
+                    let float rvx = bodies[b].vx - bodies[a].vx;
+                    let float rvy = bodies[b].vy - bodies[a].vy;
+                    let float normal_velocity = rvx * nx + rvy * ny;
+                    if (normal_velocity < 0.0) {
+                        let float restitution = bodies[a].restitution;
+                        if (bodies[b].restitution < restitution) {
+                            restitution = bodies[b].restitution;
+                        }
+                        let float impulse = -(1.0 + restitution) * normal_velocity / 2.0;
+                        bodies[a].vx = bodies[a].vx - impulse * nx;
+                        bodies[a].vy = bodies[a].vy - impulse * ny;
+                        bodies[b].vx = bodies[b].vx + impulse * nx;
+                        bodies[b].vy = bodies[b].vy + impulse * ny;
+                    }
+                }
+                b = b + 1;
+            }
+            a = a + 1;
+        }
+
+        let int floor_index = 0;
+        while (floor_index < 2) {
+            if (bodies[floor_index].y - bodies[floor_index].radius < floor_y) {
+                bodies[floor_index].y = floor_y + bodies[floor_index].radius;
+                bodies[floor_index].vy = -bodies[floor_index].vy * bodies[floor_index].restitution;
+                bodies[floor_index].vx = bodies[floor_index].vx * 0.99;
+                if (fabs(bodies[floor_index].vy) < 0.05) {
+                    bodies[floor_index].vy = 0.0;
+                }
+            }
+            floor_index = floor_index + 1;
+        }
+    }
+
+    sx_print("Etat final:\n");
+    print_body(bodies[0]);
+    print_body(bodies[1]);
+    return 0;
+}
