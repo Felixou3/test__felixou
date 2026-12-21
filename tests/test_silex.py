@@ -112,6 +112,7 @@ class SilexTests(unittest.TestCase):
         self.assertIn("int main(void)", generated)
         self.assertIn("sx_window_create", generated)
         self.assertIn("water_velocity", generated)
+        self.assertIn("sand_height", generated)
         self.assertIn("draw_toolbar", generated)
         self.assertIn("cube_x", generated)
         self.assertIn("spring_x", generated)

@@ -35,7 +35,7 @@ fn void draw_toolbar(int selected_tool, float wind_speed, float wind_direction) 
 
 fn void draw_instructions(int selected_tool) {
     if (selected_tool == 0) {
-        sx_draw_text(20, 615, "Choisis un outil dans la barre du haut", sx_rgb(180, 190, 210));
+        sx_draw_text(20, 615, "Sandcastle 2D : construis avec le sable et l'eau", sx_rgb(180, 190, 210));
     }
     if (selected_tool == 1) {
         sx_draw_text(20, 615, "Eau : clic pour ajouter de l'eau", sx_rgb(180, 190, 210));
@@ -53,7 +53,7 @@ fn void draw_instructions(int selected_tool) {
         sx_draw_text(20, 615, "Terre : clic pour poser un bloc", sx_rgb(180, 190, 210));
     }
     if (selected_tool == 6) {
-        sx_draw_text(20, 615, "Sable : clic pour poser un bloc", sx_rgb(180, 190, 210));
+        sx_draw_text(20, 615, "Sable : clic pour modeler le terrain et poser un bloc", sx_rgb(180, 190, 210));
     }
 }
 
@@ -89,6 +89,7 @@ fn int main() {
     let float water_bottom_y = 600.0;
     let float water[120];
     let float water_velocity[120];
+    let float sand_height[120];
     let Body drops[3];
 
     let float cube_x[16];
@@ -109,12 +110,15 @@ fn int main() {
 
     let int initial_index = 0;
     while (initial_index < 120) {
-        water[initial_index] = 70.0;
+        water[initial_index] = 40.0;
         water_velocity[initial_index] = 0.0;
+        sand_height[initial_index] = 50.0;
         initial_index = initial_index + 1;
     }
-    water[0] = 70.0;
-    water[119] = 70.0;
+    water[0] = 40.0;
+    water[119] = 40.0;
+    sand_height[0] = 50.0;
+    sand_height[119] = 50.0;
 
     drops[0].x = 180.0;
     drops[0].y = 100.0;
@@ -137,12 +141,26 @@ fn int main() {
     drops[2].radius = 12.0;
     drops[2].restitution = 0.25;
 
-    window_ready = sx_window_create(960, 640, "Silex Water 2D - Editor");
+    block_count = 4;
+    block_x[0] = 480.0;
+    block_y[0] = 534.0;
+    block_material[0] = 6;
+    block_x[1] = 440.0;
+    block_y[1] = 502.0;
+    block_material[1] = 6;
+    block_x[2] = 520.0;
+    block_y[2] = 502.0;
+    block_material[2] = 6;
+    block_x[3] = 480.0;
+    block_y[3] = 470.0;
+    block_material[3] = 6;
+
+    window_ready = sx_window_create(960, 640, "Silex Sandcastle 2D");
     if (!window_ready) {
         sx_print("Unable to create the Silex window.\n");
         return 1;
     }
-    sx_print("Silex Water 2D Editor started.\n");
+    sx_print("Silex Sandcastle 2D started.\n");
 
     while (!sx_window_should_close()) {
         if (sx_mouse_clicked()) {
@@ -205,11 +223,29 @@ fn int main() {
                     wind_end_y = mouse_y;
                     wind_dragging = true;
                 }
-                if ((selected_tool == 5) || (selected_tool == 6)) {
+                if (selected_tool == 5) {
                     if (block_count < 32) {
                         block_x[block_count] = mouse_x;
                         block_y[block_count] = mouse_y;
-                        block_material[block_count] = selected_tool;
+                        block_material[block_count] = 5;
+                        block_count = block_count + 1;
+                    }
+                }
+                if (selected_tool == 6) {
+                    let int sand_column = mouse_x / 8;
+                    if ((sand_column >= 0) && (sand_column < 120)) {
+                        sand_height[sand_column] = sand_height[sand_column] + 4.0;
+                        if (sand_column > 0) {
+                            sand_height[sand_column - 1] = sand_height[sand_column - 1] + 2.0;
+                        }
+                        if (sand_column < 119) {
+                            sand_height[sand_column + 1] = sand_height[sand_column + 1] + 2.0;
+                        }
+                    }
+                    if (block_count < 32) {
+                        block_x[block_count] = mouse_x;
+                        block_y[block_count] = mouse_y;
+                        block_material[block_count] = 6;
                         block_count = block_count + 1;
                     }
                 }
@@ -257,8 +293,48 @@ fn int main() {
             }
             height_index = height_index + 1;
         }
-        water[0] = 70.0;
-        water[119] = 70.0;
+        water[0] = 40.0;
+        water[119] = 40.0;
+
+        let int sand_index = 0;
+        while (sand_index < 119) {
+            let float sand_difference = sand_height[sand_index] - sand_height[sand_index + 1];
+            if (sand_difference > 12.0) {
+                let float sand_move = (sand_difference - 12.0) * 0.05;
+                sand_height[sand_index] = sand_height[sand_index] - sand_move;
+                sand_height[sand_index + 1] = sand_height[sand_index + 1] + sand_move;
+            } else {
+                let float sand_reverse = sand_height[sand_index + 1] - sand_height[sand_index];
+                if (sand_reverse > 12.0) {
+                    let float sand_reverse_move = (sand_reverse - 12.0) * 0.05;
+                    sand_height[sand_index + 1] = sand_height[sand_index + 1] - sand_reverse_move;
+                    sand_height[sand_index] = sand_height[sand_index] + sand_reverse_move;
+                }
+            }
+            sand_index = sand_index + 1;
+        }
+
+        let int erosion_index = 1;
+        while (erosion_index < 119) {
+            let float water_excess = water[erosion_index] - 40.0;
+            if ((water_excess > 0.0) && (sand_height[erosion_index] > 0.0)) {
+                let float erosion = water_excess * 0.001;
+                if (erosion > sand_height[erosion_index]) {
+                    erosion = sand_height[erosion_index];
+                }
+                sand_height[erosion_index] = sand_height[erosion_index] - erosion;
+                water_velocity[erosion_index] = water_velocity[erosion_index] - erosion * 0.2;
+            }
+            if (sand_height[erosion_index] < 0.0) {
+                sand_height[erosion_index] = 0.0;
+            }
+            if (sand_height[erosion_index] > 160.0) {
+                sand_height[erosion_index] = 160.0;
+            }
+            erosion_index = erosion_index + 1;
+        }
+        sand_height[0] = 50.0;
+        sand_height[119] = 50.0;
 
         let int drop_index = 0;
         while (drop_index < 3) {
@@ -312,6 +388,12 @@ fn int main() {
             }
             if (drop_column > 119) {
                 drop_column = 119;
+            }
+            let float drop_sand_surface_y = 600.0 - sand_height[drop_column];
+            if ((drops[drop_index].y + drops[drop_index].radius >= drop_sand_surface_y) && (drops[drop_index].vy > 0.0)) {
+                drops[drop_index].y = drop_sand_surface_y - drops[drop_index].radius;
+                drops[drop_index].vy = -drops[drop_index].vy * 0.05;
+                drops[drop_index].vx = drops[drop_index].vx * 0.85;
             }
             let float drop_surface_y = water_surface_y - water[drop_column];
             if ((drops[drop_index].y + drops[drop_index].radius >= drop_surface_y) && (drops[drop_index].vy > 0.0)) {
@@ -390,6 +472,12 @@ fn int main() {
                 cube_vy[cube_index] = cube_vy[cube_index] * 0.98;
                 water_velocity[cube_column] = water_velocity[cube_column] + 0.02;
             }
+            let float cube_sand_surface_y = 600.0 - sand_height[cube_column];
+            if ((cube_y[cube_index] + 12.0 >= cube_sand_surface_y) && (cube_vy[cube_index] > 0.0)) {
+                cube_y[cube_index] = cube_sand_surface_y - 12.0;
+                cube_vy[cube_index] = -cube_vy[cube_index] * 0.02;
+                cube_vx[cube_index] = cube_vx[cube_index] * 0.85;
+            }
             if (cube_y[cube_index] + 12.0 > 600.0) {
                 cube_y[cube_index] = 588.0;
                 cube_vy[cube_index] = -cube_vy[cube_index] * 0.2;
@@ -416,6 +504,13 @@ fn int main() {
                 sx_draw_line(render_index * 8, surface_y, (render_index + 1) * 8, next_surface_y, sx_rgb(80, 180, 255));
             }
             render_index = render_index + 1;
+        }
+
+        let int render_sand_index = 0;
+        while (render_sand_index < 120) {
+            let float sand_surface_y = 600.0 - sand_height[render_sand_index];
+            sx_draw_rect(render_sand_index * 8, sand_surface_y, 8, sand_height[render_sand_index], sx_rgb(210, 180, 110));
+            render_sand_index = render_sand_index + 1;
         }
 
         let int render_block_index = 0;
