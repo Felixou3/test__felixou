@@ -6,7 +6,7 @@ Silex est un petit langage de programmation expérimentale compilé vers C11. Le
 
 - `compiler/silex.py` : lexer, parseur et générateur de C11.
 - `compiler/runtime.c` : runtime graphique Win32/GDI et fallback headless.
-- `engine/physics.sx` : moteur graphique 2D avec simulation d’eau.
+- `engine/physics.sx` : éditeur graphique 2D avec simulation d’eau et barre d’outils.
 - `engine/console_physics.sx` : ancien moteur physique console.
 - `examples/hello.sx` : exemple minimal.
 - `tests/test_silex.py` : tests du compilateur, du runtime et des moteurs.
@@ -54,8 +54,8 @@ Fonctionnalités actuelles :
 Fonctions graphiques disponibles :
 
 - `sx_window_create`, `sx_window_should_close`, `sx_window_begin_frame` et `sx_window_end_frame` ;
-- `sx_draw_rect`, `sx_draw_circle`, `sx_draw_line` et `sx_draw_text` ;
-- `sx_rgb`, `sx_sleep`, `sx_mouse_clicked`, `sx_mouse_x` et `sx_mouse_y`.
+- `sx_draw_rect`, `sx_draw_circle`, `sx_draw_line`, `sx_draw_text`, `sx_draw_int` et `sx_draw_float` ;
+- `sx_rgb`, `sx_sleep`, `sx_mouse_clicked`, `sx_mouse_released`, `sx_mouse_down`, `sx_mouse_x` et `sx_mouse_y`.
 
 Le compilateur traduit le source en C11 et insère le runtime. La vérification de types finale est donc assurée par le compilateur C. Le langage ne possède pas encore de pointeurs, d'allocation dynamique, de modules ou de système de types avancé.
 
@@ -97,15 +97,18 @@ python3 compiler/silex.py engine/physics.sx -o generated/physics.c
 x86_64-w64-mingw32-gcc -std=c11 -O2 generated/physics.c -lgdi32 -luser32 -o dist/silex_physics.exe
 ```
 
-## Moteur graphique et simulation d'eau
+## Éditeur graphique et simulation d'eau
 
-Le programme ouvre une fenêtre de `960 x 640` pixels sous Windows et simule :
+Le programme ouvre une fenêtre de `960 x 640` pixels sous Windows avec une barre d'outils en haut. Choisis un outil, puis clique dans la zone de simulation :
 
-- trois gouttes soumises à la gravité et aux collisions avec les parois ;
-- une surface d'eau composée de `120` colonnes avec hauteur et vitesse ;
-- la propagation des vagues par équation d'onde discrète avec amortissement ;
-- les impacts des gouttes, qui injectent de l'énergie dans la surface ;
-- un clic souris qui crée une vague à la colonne correspondante.
+- **Eau** : ajoute une impulsion et une vague à la colonne cliquée ;
+- **Cube** : pose jusqu'à `16` cubes dynamiques soumis à la gravité, au vent, à l'eau et aux collisions ;
+- **Ressort** : pose jusqu'à `8` ressorts rebondissants pour les gouttes et les cubes ;
+- **Vent** : fais un clic-glisser pour définir la vitesse et la direction du vent ; la valeur en `m/s` et l'angle en degrés sont affichés dans la barre ;
+- **Terre** : pose jusqu'à `32` blocs avec restitution et friction de terre ;
+- **Sable** : pose jusqu'à `32` blocs avec restitution et friction de sable.
+
+La simulation conserve la surface d'eau de `120` colonnes, la propagation des vagues et les impacts des gouttes. Le vent influence les gouttes, les cubes et la surface de l'eau. Les blocs Terre et Sable ont des collisions et des frottements différents.
 
 Le rendu utilise un double buffer GDI pour limiter le scintillement. Sous Linux ou sans session graphique Windows, le runtime exécute les `240` premières frames en mode headless afin de valider la simulation.
 

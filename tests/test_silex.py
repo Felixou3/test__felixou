@@ -112,6 +112,12 @@ class SilexTests(unittest.TestCase):
         self.assertIn("int main(void)", generated)
         self.assertIn("sx_window_create", generated)
         self.assertIn("water_velocity", generated)
+        self.assertIn("draw_toolbar", generated)
+        self.assertIn("cube_x", generated)
+        self.assertIn("spring_x", generated)
+        self.assertIn("block_material", generated)
+        self.assertIn("wind_direction", generated)
+        self.assertIn("sx_mouse_released", generated)
         self.assertNotIn("/* SILEX_RUNTIME */", generated)
 
     def test_console_engine_compiles(self) -> None:

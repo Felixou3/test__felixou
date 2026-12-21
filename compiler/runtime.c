@@ -15,6 +15,8 @@ static int sx_width = 0;
 static int sx_height = 0;
 static bool sx_running = false;
 static bool sx_click = false;
+static bool sx_release = false;
+static bool sx_mouse_held = false;
 static int sx_mouse_position_x = 0;
 static int sx_mouse_position_y = 0;
 
@@ -30,8 +32,24 @@ static LRESULT CALLBACK sx_window_proc(HWND hwnd, UINT message, WPARAM w_param, 
             return 0;
         case WM_LBUTTONDOWN:
             sx_click = true;
+            sx_release = false;
+            sx_mouse_held = true;
             sx_mouse_position_x = (int)(short)LOWORD(l_param);
             sx_mouse_position_y = (int)(short)HIWORD(l_param);
+            SetCapture(hwnd);
+            return 0;
+        case WM_MOUSEMOVE:
+            if (sx_mouse_held) {
+                sx_mouse_position_x = (int)(short)LOWORD(l_param);
+                sx_mouse_position_y = (int)(short)HIWORD(l_param);
+            }
+            return 0;
+        case WM_LBUTTONUP:
+            sx_mouse_position_x = (int)(short)LOWORD(l_param);
+            sx_mouse_position_y = (int)(short)HIWORD(l_param);
+            sx_mouse_held = false;
+            sx_release = true;
+            ReleaseCapture();
             return 0;
         case WM_PAINT: {
             PAINTSTRUCT paint;
@@ -92,6 +110,8 @@ bool sx_window_create(int width, int height, const char *title) {
     sx_old_bitmap = (HBITMAP)SelectObject(sx_buffer_dc, sx_buffer_bitmap);
     sx_running = true;
     sx_click = false;
+    sx_release = false;
+    sx_mouse_held = false;
     return sx_buffer_dc != NULL && sx_buffer_bitmap != NULL;
 }
 
@@ -169,6 +189,18 @@ void sx_draw_text(int x, int y, const char *text, int color) {
     TextOutA(sx_draw_dc, x, y, text, lstrlenA(text));
 }
 
+void sx_draw_int(int x, int y, int value, int color) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%d", value);
+    sx_draw_text(x, y, buffer, color);
+}
+
+void sx_draw_float(int x, int y, float value, int color) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "%.1f", (double)value);
+    sx_draw_text(x, y, buffer, color);
+}
+
 void sx_window_end_frame(void) {
     if (sx_window_dc == NULL || sx_buffer_dc == NULL) {
         return;
@@ -185,6 +217,16 @@ bool sx_mouse_clicked(void) {
     bool clicked = sx_click;
     sx_click = false;
     return clicked;
+}
+
+bool sx_mouse_released(void) {
+    bool released = sx_release;
+    sx_release = false;
+    return released;
+}
+
+bool sx_mouse_down(void) {
+    return sx_mouse_held;
 }
 
 int sx_mouse_x(void) {
@@ -245,6 +287,20 @@ void sx_draw_text(int x, int y, const char *text, int color) {
     (void)color;
 }
 
+void sx_draw_int(int x, int y, int value, int color) {
+    (void)x;
+    (void)y;
+    (void)value;
+    (void)color;
+}
+
+void sx_draw_float(int x, int y, float value, int color) {
+    (void)x;
+    (void)y;
+    (void)value;
+    (void)color;
+}
+
 void sx_window_end_frame(void) {
     sx_headless_frames = sx_headless_frames + 1;
 }
@@ -254,6 +310,14 @@ void sx_sleep(int milliseconds) {
 }
 
 bool sx_mouse_clicked(void) {
+    return false;
+}
+
+bool sx_mouse_released(void) {
+    return false;
+}
+
+bool sx_mouse_down(void) {
     return false;
 }
 
