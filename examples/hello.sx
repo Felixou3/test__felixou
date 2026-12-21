@@ -1,0 +1,7 @@
+fn int main() {
+    sx_print("Bonjour depuis Silex!\n");
+    let float gravity = 9.81;
+    sx_print_float(gravity);
+    sx_print("\n");
+    return 0;
+}
