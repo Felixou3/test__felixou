@@ -110,6 +110,21 @@ class SilexTests(unittest.TestCase):
         generated = compile_source(source, "physics.sx")
         self.assertIn("typedef struct Body", generated)
         self.assertIn("int main(void)", generated)
+        self.assertIn("sx_window_create", generated)
+        self.assertIn("water_velocity", generated)
+        self.assertNotIn("/* SILEX_RUNTIME */", generated)
+
+    def test_console_engine_compiles(self) -> None:
+        source = (ROOT / "engine" / "console_physics.sx").read_text(encoding="utf-8")
+        generated = compile_source(source, "console_physics.sx")
+        self.assertIn("print_body", generated)
+        self.assertIn("int main(void)", generated)
+
+    def test_water_engine_runs_headless(self) -> None:
+        source = (ROOT / "engine" / "physics.sx").read_text(encoding="utf-8")
+        output = self.compile_and_run(source)
+        self.assertIn("Simulation terminated.", output)
+        self.assertIn("Water height at column 60:", output)
 
 
 if __name__ == "__main__":

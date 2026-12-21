@@ -7,111 +7,159 @@ struct Body {
     float restitution;
 };
 
-fn float distance(float ax, float ay, float bx, float by) {
-    let float dx = bx - ax;
-    let float dy = by - ay;
-    return sqrt(dx * dx + dy * dy);
-}
-
-fn void print_body(Body body) {
-    sx_print("  x=");
-    sx_print_float(body.x);
-    sx_print(" y=");
-    sx_print_float(body.y);
-    sx_print(" vx=");
-    sx_print_float(body.vx);
-    sx_print(" vy=");
-    sx_print_float(body.vy);
-    sx_print("\n");
-}
-
 fn int main() {
-    let float gravity = 9.81;
-    let float dt = 0.016;
-    let float floor_y = 0.0;
-    let int steps = 240;
-    let Body bodies[2];
-
-    bodies[0].x = -0.6;
-    bodies[0].y = 4.0;
-    bodies[0].vx = 0.8;
-    bodies[0].vy = 0.0;
-    bodies[0].radius = 0.5;
-    bodies[0].restitution = 0.65;
-
-    bodies[1].x = 0.6;
-    bodies[1].y = 5.5;
-    bodies[1].vx = -0.8;
-    bodies[1].vy = 0.0;
-    bodies[1].radius = 0.5;
-    bodies[1].restitution = 0.75;
-
-    sx_print("Etat initial:\n");
-    print_body(bodies[0]);
-    print_body(bodies[1]);
-
-    for (let int step = 0; step < steps; step = step + 1) {
-        let int i = 0;
-        while (i < 2) {
-            bodies[i].vy = bodies[i].vy - gravity * dt;
-            bodies[i].x = bodies[i].x + bodies[i].vx * dt;
-            bodies[i].y = bodies[i].y + bodies[i].vy * dt;
-            i = i + 1;
-        }
-
-        let int a = 0;
-        while (a < 2) {
-            let int b = a + 1;
-            while (b < 2) {
-                let float dx = bodies[b].x - bodies[a].x;
-                let float dy = bodies[b].y - bodies[a].y;
-                let float dist = distance(bodies[a].x, bodies[a].y, bodies[b].x, bodies[b].y);
-                let float min_dist = bodies[a].radius + bodies[b].radius;
-                if ((dist < min_dist) && (dist > 0.0001)) {
-                    let float nx = dx / dist;
-                    let float ny = dy / dist;
-                    let float overlap = min_dist - dist;
-                    bodies[a].x = bodies[a].x - nx * overlap * 0.5;
-                    bodies[a].y = bodies[a].y - ny * overlap * 0.5;
-                    bodies[b].x = bodies[b].x + nx * overlap * 0.5;
-                    bodies[b].y = bodies[b].y + ny * overlap * 0.5;
-
-                    let float rvx = bodies[b].vx - bodies[a].vx;
-                    let float rvy = bodies[b].vy - bodies[a].vy;
-                    let float normal_velocity = rvx * nx + rvy * ny;
-                    if (normal_velocity < 0.0) {
-                        let float restitution = bodies[a].restitution;
-                        if (bodies[b].restitution < restitution) {
-                            restitution = bodies[b].restitution;
-                        }
-                        let float impulse = -(1.0 + restitution) * normal_velocity / 2.0;
-                        bodies[a].vx = bodies[a].vx - impulse * nx;
-                        bodies[a].vy = bodies[a].vy - impulse * ny;
-                        bodies[b].vx = bodies[b].vx + impulse * nx;
-                        bodies[b].vy = bodies[b].vy + impulse * ny;
-                    }
-                }
-                b = b + 1;
-            }
-            a = a + 1;
-        }
-
-        let int floor_index = 0;
-        while (floor_index < 2) {
-            if (bodies[floor_index].y - bodies[floor_index].radius < floor_y) {
-                bodies[floor_index].y = floor_y + bodies[floor_index].radius;
-                bodies[floor_index].vy = -bodies[floor_index].vy * bodies[floor_index].restitution;
-                bodies[floor_index].vx = bodies[floor_index].vx * 0.99;
-                if (fabs(bodies[floor_index].vy) < 0.05) {
-                    bodies[floor_index].vy = 0.0;
-                }
-            }
-            floor_index = floor_index + 1;
-        }
+    let bool window_ready = sx_window_create(960, 640, "Silex Water 2D");
+    if (!window_ready) {
+        sx_print("Unable to create the Silex window.\n");
+        return 1;
     }
 
-    sx_print("Etat final:\n");
-    print_body(bodies[0]);
-    print_body(bodies[1]);
+    let float gravity = 0.35;
+    let float water_surface_y = 500.0;
+    let float water_bottom_y = 600.0;
+    let float water[120];
+    let float water_velocity[120];
+    let Body drops[3];
+
+    let int initial_index = 0;
+    while (initial_index < 120) {
+        water[initial_index] = 70.0;
+        water_velocity[initial_index] = 0.0;
+        initial_index = initial_index + 1;
+    }
+    water[0] = 70.0;
+    water[119] = 70.0;
+
+    drops[0].x = 180.0;
+    drops[0].y = 80.0;
+    drops[0].vx = 0.0;
+    drops[0].vy = 0.0;
+    drops[0].radius = 12.0;
+    drops[0].restitution = 0.25;
+
+    drops[1].x = 480.0;
+    drops[1].y = 40.0;
+    drops[1].vx = 0.2;
+    drops[1].vy = 0.0;
+    drops[1].radius = 12.0;
+    drops[1].restitution = 0.25;
+
+    drops[2].x = 760.0;
+    drops[2].y = 120.0;
+    drops[2].vx = -0.2;
+    drops[2].vy = 0.0;
+    drops[2].radius = 12.0;
+    drops[2].restitution = 0.25;
+
+    sx_print("Silex Water 2D started.\n");
+
+    while (!sx_window_should_close()) {
+        if (sx_mouse_clicked()) {
+            let int clicked_column = sx_mouse_x() / 8;
+            if ((clicked_column >= 0) && (clicked_column < 120)) {
+                water_velocity[clicked_column] = water_velocity[clicked_column] + 3.0;
+                if (clicked_column > 0) {
+                    water_velocity[clicked_column - 1] = water_velocity[clicked_column - 1] + 1.5;
+                }
+                if (clicked_column < 119) {
+                    water_velocity[clicked_column + 1] = water_velocity[clicked_column + 1] + 1.5;
+                }
+            }
+        }
+
+        let int wave_index = 1;
+        while (wave_index < 119) {
+            let float left_height = water[wave_index - 1];
+            let float right_height = water[wave_index + 1];
+            let float center_height = water[wave_index];
+            let float acceleration = (left_height + right_height - 2.0 * center_height) * 0.18;
+            water_velocity[wave_index] = (water_velocity[wave_index] + acceleration) * 0.985;
+            wave_index = wave_index + 1;
+        }
+
+        let int height_index = 1;
+        while (height_index < 119) {
+            water[height_index] = water[height_index] + water_velocity[height_index];
+            if (water[height_index] < 20.0) {
+                water[height_index] = 20.0;
+                water_velocity[height_index] = 0.0;
+            }
+            if (water[height_index] > 140.0) {
+                water[height_index] = 140.0;
+                water_velocity[height_index] = 0.0;
+            }
+            height_index = height_index + 1;
+        }
+        water[0] = 70.0;
+        water[119] = 70.0;
+
+        let int drop_index = 0;
+        while (drop_index < 3) {
+            drops[drop_index].vy = drops[drop_index].vy + gravity;
+            drops[drop_index].x = drops[drop_index].x + drops[drop_index].vx;
+            drops[drop_index].y = drops[drop_index].y + drops[drop_index].vy;
+
+            if (drops[drop_index].x < drops[drop_index].radius) {
+                drops[drop_index].x = drops[drop_index].radius;
+                drops[drop_index].vx = -drops[drop_index].vx * 0.8;
+            }
+            if (drops[drop_index].x > 960.0 - drops[drop_index].radius) {
+                drops[drop_index].x = 960.0 - drops[drop_index].radius;
+                drops[drop_index].vx = -drops[drop_index].vx * 0.8;
+            }
+
+            let int column = drops[drop_index].x / 8.0;
+            if (column < 0) {
+                column = 0;
+            }
+            if (column > 119) {
+                column = 119;
+            }
+            let float surface_y = water_surface_y - water[column];
+            if ((drops[drop_index].y + drops[drop_index].radius >= surface_y) && (drops[drop_index].vy > 0.0)) {
+                water_velocity[column] = water_velocity[column] + drops[drop_index].vy * 0.08;
+                if (column > 0) {
+                    water_velocity[column - 1] = water_velocity[column - 1] + drops[drop_index].vy * 0.03;
+                }
+                if (column < 119) {
+                    water_velocity[column + 1] = water_velocity[column + 1] + drops[drop_index].vy * 0.03;
+                }
+                drops[drop_index].x = 120.0 + drop_index * 300.0;
+                drops[drop_index].y = 40.0 + drop_index * 30.0;
+                drops[drop_index].vx = 0.0;
+                drops[drop_index].vy = 0.0;
+            }
+            drop_index = drop_index + 1;
+        }
+
+        sx_window_begin_frame();
+        sx_draw_rect(0, 600, 960, 40, sx_rgb(35, 40, 55));
+        sx_draw_text(20, 20, "Silex Water 2D - click to make a wave", sx_rgb(230, 235, 245));
+
+        let int render_index = 0;
+        while (render_index < 120) {
+            let float surface_y = water_surface_y - water[render_index];
+            sx_draw_rect(render_index * 8, surface_y, 8, water_bottom_y - surface_y, sx_rgb(30, 120, 220));
+            if (render_index < 119) {
+                let float next_surface_y = water_surface_y - water[render_index + 1];
+                sx_draw_line(render_index * 8, surface_y, (render_index + 1) * 8, next_surface_y, sx_rgb(80, 180, 255));
+            }
+            render_index = render_index + 1;
+        }
+
+        let int draw_index = 0;
+        while (draw_index < 3) {
+            sx_draw_circle(drops[draw_index].x, drops[draw_index].y, drops[draw_index].radius, sx_rgb(240, 170, 60));
+            draw_index = draw_index + 1;
+        }
+        sx_draw_text(20, 615, "Gravity + heightfield water + splashes", sx_rgb(180, 190, 210));
+        sx_window_end_frame();
+        sx_sleep(16);
+    }
+
+    sx_print("Simulation terminated.\n");
+    sx_print("Water height at column 60: ");
+    sx_print_float(water[60]);
+    sx_print("\n");
     return 0;
 }

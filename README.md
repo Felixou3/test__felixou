@@ -1,16 +1,18 @@
 # Silex
 
-Silex est un petit langage de programmation expérimentale compilé vers C11. Le dépôt contient aussi un moteur physique 2D écrit entièrement en Silex et un script qui produit un exécutable Windows x86_64 natif.
+Silex est un petit langage de programmation expérimentale compilé vers C11. Le dépôt contient un moteur physique 2D graphique écrit en Silex, avec une simulation d’eau en heightfield, des gouttes et des interactions à la souris. Le build produit un exécutable Windows x86_64 natif.
 
 ## Contenu
 
 - `compiler/silex.py` : lexer, parseur et générateur de C11.
-- `engine/physics.sx` : moteur physique avec gravité, intégration, collisions entre deux corps et rebonds au sol.
+- `compiler/runtime.c` : runtime graphique Win32/GDI et fallback headless.
+- `engine/physics.sx` : moteur graphique 2D avec simulation d’eau.
+- `engine/console_physics.sx` : ancien moteur physique console.
 - `examples/hello.sx` : exemple minimal.
-- `tests/test_silex.py` : tests du compilateur et du moteur.
+- `tests/test_silex.py` : tests du compilateur, du runtime et des moteurs.
 - `build.py` : compilation Linux et Windows.
-- `dist/silex_physics.exe` : exécutable Windows x86_64.
-- `dist/silex_physics_linux` : binaire Linux pour les tests locaux.
+- `dist/silex_physics.exe` : exécutable Windows x86_64 graphique.
+- `dist/silex_physics_linux` : binaire Linux headless pour les tests locaux.
 
 ## Langage
 
@@ -49,7 +51,13 @@ Fonctionnalités actuelles :
 - fonctions d'affichage `sx_print`, `sx_print_int`, `sx_print_float` et `sx_print_bool` ;
 - fonctions mathématiques C comme `sqrt` et `fabs`.
 
-Le compilateur traduit le source en C11. La vérification de types finale est donc assurée par le compilateur C. Le langage ne possède pas encore de pointeurs, d'allocation dynamique, de modules ou de système de types avancé.
+Fonctions graphiques disponibles :
+
+- `sx_window_create`, `sx_window_should_close`, `sx_window_begin_frame` et `sx_window_end_frame` ;
+- `sx_draw_rect`, `sx_draw_circle`, `sx_draw_line` et `sx_draw_text` ;
+- `sx_rgb`, `sx_sleep`, `sx_mouse_clicked`, `sx_mouse_x` et `sx_mouse_y`.
+
+Le compilateur traduit le source en C11 et insère le runtime. La vérification de types finale est donc assurée par le compilateur C. Le langage ne possède pas encore de pointeurs, d'allocation dynamique, de modules ou de système de types avancé.
 
 ## Prérequis
 
@@ -59,7 +67,7 @@ Sur Debian ou Ubuntu :
 sudo apt-get install python3 gcc gcc-mingw-w64-x86-64
 ```
 
-Python 3 est nécessaire pour le compilateur Silex. Le EXE Windows produit ne nécessite pas Python sur la machine Windows.
+Python 3 est nécessaire pour le compilateur Silex. Le EXE Windows produit ne nécessite ni Python ni bibliothèque graphique externe sur la machine Windows : il utilise les APIs système `user32` et `gdi32`.
 
 ## Build
 
@@ -74,7 +82,7 @@ Le build génère :
 
 - `generated/physics.c` ;
 - `dist/silex_physics_linux` ;
-- `dist/silex_physics.exe`.
+- `dist/silex_physics.exe`, qui remplace l'ancien EXE console.
 
 Pour produire uniquement le EXE Windows :
 
@@ -86,18 +94,26 @@ Pour compiler manuellement une source Silex :
 
 ```bash
 python3 compiler/silex.py engine/physics.sx -o generated/physics.c
-x86_64-w64-mingw32-gcc -std=c11 -O2 generated/physics.c -o dist/silex_physics.exe
+x86_64-w64-mingw32-gcc -std=c11 -O2 generated/physics.c -lgdi32 -luser32 -o dist/silex_physics.exe
 ```
 
-## Moteur physique
+## Moteur graphique et simulation d'eau
 
-Le programme simule deux corps circulaires avec :
+Le programme ouvre une fenêtre de `960 x 640` pixels sous Windows et simule :
 
-- une gravité de `9.81` ;
-- une intégration d'Euler avec un pas de temps de `0.016` ;
-- une collision corps-corps avec séparation des positions et impulsion ;
-- une collision avec le sol avec restitution et amortissement horizontal ;
-- une impression de l'état initial et final.
+- trois gouttes soumises à la gravité et aux collisions avec les parois ;
+- une surface d'eau composée de `120` colonnes avec hauteur et vitesse ;
+- la propagation des vagues par équation d'onde discrète avec amortissement ;
+- les impacts des gouttes, qui injectent de l'énergie dans la surface ;
+- un clic souris qui crée une vague à la colonne correspondante.
+
+Le rendu utilise un double buffer GDI pour limiter le scintillement. Sous Linux ou sans session graphique Windows, le runtime exécute les `240` premières frames en mode headless afin de valider la simulation.
+
+Lancement sous Windows depuis PowerShell :
+
+```powershell
+.\silex_physics.exe
+```
 
 Exécution du binaire Linux de vérification :
 
@@ -105,4 +121,4 @@ Exécution du binaire Linux de vérification :
 ./dist/silex_physics_linux
 ```
 
-Le EXE Windows est un binaire PE32+ console x86_64. Il a été cross-compilé depuis Linux ; il n'a pas été exécuté sur Windows dans cet environnement.
+Le EXE Windows est un binaire PE32+ x86_64 lié à `GDI32.dll` et `USER32.dll`. Il a été cross-compilé depuis Linux ; il n'a pas été exécuté sur Windows dans cet environnement.

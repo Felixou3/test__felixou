@@ -62,7 +62,7 @@ def main() -> int:
                     "x86_64-w64-mingw32-gcc is required; install gcc-mingw-w64-x86-64"
                 )
             windows_output = output_dir / f"{artifact_stem}.exe"
-            run([mingw, *common_flags, str(c_path), "-o", str(windows_output)])
+            run([mingw, *common_flags, str(c_path), "-lgdi32", "-luser32", "-o", str(windows_output)])
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"build: {error}", file=sys.stderr)
         return 1
